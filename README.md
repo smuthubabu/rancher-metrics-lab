@@ -3,7 +3,7 @@
 Two things in one folder:
 
 - **`bundle/`** — what you actually deploy to your Rancher cluster.
-- **everything else** — a disposable local lab that reproduces it on your Mac, so you can see
+- **everything else** — a disposable local lab that reproduces it on your machine, so you can see
   the dashboard working and break things on purpose before touching production.
 
 ## Quick start
@@ -32,10 +32,10 @@ Tear down: `./down.sh` (deletes the whole k3d cluster).
 
 | Need | Why | Install |
 |---|---|---|
-| Docker daemon | k3d runs k3s in containers | Docker Desktop or Rancher Desktop |
-| `k3d` | creates the cluster | `brew install k3d` |
-| `helm` | installs the monitoring stack | `brew install helm` |
-| `kubectl` | you already have this | — |
+| Docker daemon | k3d runs k3s in containers | Docker Desktop, Rancher Desktop, or Docker Engine (Linux) |
+| `k3d` | creates the cluster | `brew install k3d` (macOS/Linux) or see k3d.io |
+| `helm` | installs the monitoring stack | `brew install helm` (macOS/Linux) or see helm.sh |
+| `kubectl` | talks to the cluster | see kubernetes.io/docs/tasks/tools |
 
 ~6 GB free RAM for the container runtime is comfortable. If you already have a working
 cluster, skip k3d entirely: `./up.sh --use-current-context`.
@@ -53,9 +53,9 @@ k3d cluster "metrics-lab"
 ```
 
 Postgres rather than SQL Server on purpose: HikariCP emits identical metric names for any
-database, and SQL Server's image is amd64-only — it runs under emulation on Apple Silicon,
-slowly and hungrily. Swap it in later if you want to exercise the real driver; the pom has
-the dependency commented in.
+database, and SQL Server's image is amd64-only — it runs under emulation on ARM machines
+(including Apple Silicon), slowly and hungrily. Swap it in later if you want to exercise the
+real driver; the pom has the dependency commented in.
 
 ## The exercises worth doing
 

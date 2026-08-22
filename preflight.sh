@@ -10,11 +10,21 @@ warn() { printf '  \033[33m!\033[0m %s\n' "$1"; }
 
 have() { command -v "$1" >/dev/null 2>&1; }
 
+mem_gb() {
+  if command -v sysctl >/dev/null 2>&1 && sysctl -n hw.memsize >/dev/null 2>&1; then
+    echo $(( $(sysctl -n hw.memsize) / 1073741824 ))
+  elif [ -r /proc/meminfo ]; then
+    echo $(( $(awk '/MemTotal/ {print $2}' /proc/meminfo) / 1048576 ))
+  else
+    echo "?"
+  fi
+}
+
 bold "Machine"
 printf '  %s %s, %s cores, %s GB RAM\n' \
   "$(uname -s)" "$(uname -m)" \
-  "$(sysctl -n hw.ncpu 2>/dev/null || nproc)" \
-  "$(( $(sysctl -n hw.memsize 2>/dev/null || echo 0) / 1073741824 ))"
+  "$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo '?')" \
+  "$(mem_gb)"
 
 echo
 bold "Tooling"
@@ -69,15 +79,30 @@ bold "Recommendation"
 if have k3d && docker info >/dev/null 2>&1; then
   echo "  k3d and docker are both ready → run ./up.sh"
 elif docker info >/dev/null 2>&1; then
-  echo "  docker is ready but k3d is missing → brew install k3d, then ./up.sh"
+  echo "  docker is ready but k3d is missing → install it (brew, apt, or the k3d install"
+  echo "  script at k3d.io), then ./up.sh"
   echo "  (or reuse an existing cluster: ./up.sh --use-current-context)"
 elif have kubectl && kubectl cluster-info >/dev/null 2>&1; then
   echo "  you already have a reachable cluster → ./up.sh --use-current-context"
   echo "  this skips cluster creation and installs the stack into what you have"
 else
-  echo "  nothing usable yet. Easiest path on an Apple Silicon Mac:"
-  echo "     brew install --cask rancher-desktop     # provides docker + k3s"
-  echo "     brew install k3d helm"
+  case "$(uname -s)" in
+    Darwin)
+      echo "  nothing usable yet. Easiest path on macOS:"
+      echo "     brew install --cask rancher-desktop     # provides docker + k3s"
+      echo "     brew install k3d helm"
+      ;;
+    Linux)
+      echo "  nothing usable yet. Easiest path on Linux:"
+      echo "     install Docker Engine (docs.docker.com) or Rancher Desktop"
+      echo "     install k3d (k3d.io) and helm (helm.sh) — via your package manager,"
+      echo "     Homebrew on Linux, or their install scripts"
+      ;;
+    *)
+      echo "  nothing usable yet. Install a Docker-compatible runtime, then k3d and helm"
+      echo "  for your platform — see docs.docker.com, k3d.io, and helm.sh"
+      ;;
+  esac
   echo "  then re-run ./preflight.sh"
 fi
 echo
