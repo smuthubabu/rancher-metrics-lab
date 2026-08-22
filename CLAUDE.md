@@ -5,7 +5,7 @@ validated the contents of this repo but had no access to a Kubernetes cluster.
 
 ## The actual goal
 
-Muthubabu needs visibility into a Spring Boot application running on a **Rancher-managed
+The operator needs visibility into a Spring Boot application running on a **Rancher-managed
 Kubernetes cluster**, in order to size it properly and act before it degrades:
 
 - **Required:** CPU, RAM, disk usage
@@ -17,7 +17,7 @@ connection URL and server-side sizing guidance differ.)
 
 ## Current state
 
-**Not yet applied to any real cluster.** He did not have access when this was built, and
+**Not yet applied to any real cluster.** The operator did not have access when this was built, and
 still needs to run the Step 0 discovery commands in `bundle/01-implementation-guide.md`.
 
 What exists:
@@ -46,7 +46,7 @@ It now measures the post-GC floor via `min_over_time(...[10m:30s]) > 0.85`. Don'
    image pull details, k3s version drift, or the Grafana service name.
 2. **The Spring Boot app has never been compiled.** Maven Central was unreachable. The source
    is small and conventional but unproven. `docker build` is the first real test.
-3. **Nothing about his actual cluster** — Rancher version, whether monitoring is installed,
+3. **Nothing about the operator's actual cluster** — Rancher version, whether monitoring is installed,
    node taints, RBAC, the real pool name.
 
 ## Working agreement
@@ -66,7 +66,7 @@ It now measures the post-GC floor via `min_over_time(...[10m:30s]) > 0.85`. Don'
 ./preflight.sh          # what k8s tooling does this machine have?
 ```
 
-He has `kubectl` installed and mentioned "some k8s stuff" already present — find out what
+The operator's machine may already have `kubectl` and "some k8s stuff" present — find out what
 before creating anything. If a usable cluster already exists, `./up.sh --use-current-context`
 installs into it instead of creating a k3d cluster.
 
