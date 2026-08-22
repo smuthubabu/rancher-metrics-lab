@@ -25,12 +25,12 @@ case "${1:-all}" in
     fi
     ;;
   grafana)    : > "$PIDFILE"; start grafana    "$MON_NS" "$RELEASE-grafana" 3000:80 ;;
-  prometheus) : > "$PIDFILE"; start prometheus "$MON_NS" "$RELEASE-kube-prometheus-prometheus" 9090:9090 ;;
+  prometheus) : > "$PIDFILE"; start prometheus "$MON_NS" "$RELEASE-kube-prometheus-stack-prometheus" 9090:9090 ;;
   app)        : > "$PIDFILE"; start app        lab       metrics-lab 8080:8080 ;;
   all)
     : > "$PIDFILE"
     start grafana    "$MON_NS" "$RELEASE-grafana" 3000:80
-    start prometheus "$MON_NS" "$RELEASE-kube-prometheus-prometheus" 9090:9090
+    start prometheus "$MON_NS" "$RELEASE-kube-prometheus-stack-prometheus" 9090:9090
     start app        lab       metrics-lab 8080:8080
     echo
     echo "  Grafana login: admin / admin"

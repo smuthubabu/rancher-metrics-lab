@@ -29,8 +29,8 @@ grafana:
   adminPassword: admin
   defaultDashboardsEnabled: true
   resources:
-    requests: { cpu: "50m", memory: "128Mi" }
-    limits:   { cpu: "300m", memory: "256Mi" }
+    requests: { cpu: "50m", memory: "192Mi" }
+    limits:   { cpu: "300m", memory: "512Mi" }
   sidecar:
     dashboards:
       enabled: true
