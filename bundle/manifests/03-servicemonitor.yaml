@@ -1,0 +1,56 @@
+# ---------------------------------------------------------------------------
+# Tells the Prometheus Operator (installed by rancher-monitoring) to scrape the app.
+# Apply AFTER the Service exists. Verify at Prometheus -> Status -> Targets.
+# ---------------------------------------------------------------------------
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: <your-app>
+  namespace: <your-namespace>
+  labels:
+    app: <your-app>
+    # Harmless if the cluster scrapes all namespaces; required if it filters by release.
+    release: rancher-monitoring
+spec:
+  jobLabel: app
+  selector:
+    matchLabels:
+      app: <your-app>            # matches the Service labels, NOT the pod labels
+  namespaceSelector:
+    matchNames:
+      - <your-namespace>
+  endpoints:
+    - port: http-metrics         # the NAME of the Service port
+      path: /actuator/prometheus
+      scheme: http
+      interval: 30s
+      scrapeTimeout: 10s
+      # Copy the pod name onto every series so the dashboard can group by pod.
+      relabelings:
+        - sourceLabels: [__meta_kubernetes_pod_name]
+          targetLabel: pod
+        - sourceLabels: [__meta_kubernetes_namespace]
+          targetLabel: namespace
+      # Drop the highest-cardinality series if Prometheus memory becomes a problem.
+      # metricRelabelings:
+      #   - sourceLabels: [__name__]
+      #     regex: 'jvm_buffer_.*|process_files_.*'
+      #     action: drop
+
+---
+# Alternative if you have no Service (e.g. a Job or a headless workload):
+# apiVersion: monitoring.coreos.com/v1
+# kind: PodMonitor
+# metadata:
+#   name: <your-app>
+#   namespace: <your-namespace>
+#   labels:
+#     release: rancher-monitoring
+# spec:
+#   selector:
+#     matchLabels:
+#       app: <your-app>
+#   podMetricsEndpoints:
+#     - port: http-metrics
+#       path: /actuator/prometheus
+#       interval: 30s

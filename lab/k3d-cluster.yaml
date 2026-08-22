@@ -1,0 +1,20 @@
+apiVersion: k3d.io/v1alpha5
+kind: Simple
+metadata:
+  name: metrics-lab
+servers: 1
+agents: 1
+image: rancher/k3s:v1.31.4-k3s1
+options:
+  k3s:
+    extraArgs:
+      # Traefik and the local storage provisioner are not needed for the lab
+      # and cost memory on a laptop.
+      - arg: --disable=traefik
+        nodeFilters: [server:*]
+      # Expose kubelet cAdvisor metrics on the address Prometheus expects.
+      - arg: --kubelet-arg=housekeeping-interval=10s
+        nodeFilters: [all]
+  kubeconfig:
+    updateDefaultKubeconfig: true
+    switchCurrentContext: true

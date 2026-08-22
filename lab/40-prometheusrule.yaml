@@ -1,0 +1,205 @@
+# Same rules as bundle/manifests/05-prometheus-rules.yaml, retargeted at the lab
+# namespace with shortened `for:` durations so alerts fire in minutes rather than
+# tens of minutes. Production values live in the bundle.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: metrics-lab-alerts
+  namespace: lab
+  labels:
+    release: kps
+spec:
+  groups:
+  - name: metrics-lab.resources
+    rules:
+    - alert: PodCPUNearLimit
+      expr: "sum by (namespace, pod) (\n  rate(container_cpu_usage_seconds_total{namespace=\"lab\", container!=\"\
+        \", container!=\"POD\"}[5m])\n)\n/\nsum by (namespace, pod) (\n  kube_pod_container_resource_limits{namespace=\"\
+        lab\", resource=\"cpu\"}\n) > 0.85\n"
+      for: 2m
+      labels:
+        severity: warning
+      annotations:
+        summary: '{{ $labels.pod }} is using >85% of its CPU limit'
+        description: Sustained 10m. Either raise the limit or scale out.
+    - alert: PodCPUThrottling
+      expr: 'sum by (namespace, pod) (rate(container_cpu_cfs_throttled_periods_total{namespace="lab",
+        container!=""}[5m]))
+
+        /
+
+        clamp_min(sum by (namespace, pod) (rate(container_cpu_cfs_periods_total{namespace="lab", container!=""}[5m])),
+        1)
+
+        > 0.05
+
+        '
+      for: 2m
+      labels:
+        severity: warning
+      annotations:
+        summary: '{{ $labels.pod }} is CPU-throttled {{ $value | humanizePercentage }} of the time'
+        description: Latency spikes with flat CPU graphs are usually this. Raise the CPU limit.
+    - alert: PodMemoryNearLimit
+      expr: 'sum by (namespace, pod) (container_memory_working_set_bytes{namespace="lab", container!="",
+        container!="POD"})
+
+        /
+
+        sum by (namespace, pod) (kube_pod_container_resource_limits{namespace="lab", resource="memory"})
+
+        > 0.90
+
+        '
+      for: 2m
+      labels:
+        severity: critical
+      annotations:
+        summary: '{{ $labels.pod }} is above 90% of its memory limit'
+        description: OOMKill is imminent. Check MaxRAMPercentage vs the container limit.
+    - alert: PodOOMKilled
+      expr: 'increase(kube_pod_container_status_restarts_total{namespace="lab"}[15m]) > 0
+
+        and on (namespace, pod, container)
+
+        kube_pod_container_status_last_terminated_reason{namespace="lab", reason="OOMKilled"} == 1
+
+        '
+      for: 0m
+      labels:
+        severity: critical
+      annotations:
+        summary: '{{ $labels.pod }} was OOMKilled'
+    - alert: PodCrashLooping
+      expr: increase(kube_pod_container_status_restarts_total{namespace="lab"}[1h]) > 3
+      for: 1m
+      labels:
+        severity: critical
+      annotations:
+        summary: '{{ $labels.pod }} restarted more than 3 times in an hour'
+  - name: metrics-lab.disk
+    rules:
+    - alert: NodeDiskSpaceLow
+      expr: "(1 - node_filesystem_avail_bytes{fstype!~\"tmpfs|overlay|squashfs|ramfs\"}\n     / node_filesystem_size_bytes{fstype!~\"\
+        tmpfs|overlay|squashfs|ramfs\"}) > 0.85\n"
+      for: 2m
+      labels:
+        severity: warning
+      annotations:
+        summary: Node {{ $labels.instance }} filesystem {{ $labels.mountpoint }} is >85% full
+    - alert: NodeDiskWillFillIn24h
+      expr: 'predict_linear(node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs|ramfs"}[6h], 24*3600)
+        < 0
+
+        and
+
+        node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs|ramfs"} / node_filesystem_size_bytes
+        < 0.30
+
+        '
+      for: 5m
+      labels:
+        severity: critical
+      annotations:
+        summary: '{{ $labels.instance }}:{{ $labels.mountpoint }} projected full within 24h'
+    - alert: PVCSpaceLow
+      expr: 'kubelet_volume_stats_used_bytes / kubelet_volume_stats_capacity_bytes > 0.85
+
+        '
+      for: 2m
+      labels:
+        severity: warning
+      annotations:
+        summary: PVC {{ $labels.persistentvolumeclaim }} is >85% full
+  - name: metrics-lab.jvm
+    rules:
+    - alert: JVMHeapPressure
+      expr: "min_over_time(\n  (\n    sum by (namespace, pod) (jvm_memory_used_bytes{namespace=\"lab\"\
+        , area=\"heap\"})\n    /\n    sum by (namespace, pod) (jvm_memory_max_bytes{namespace=\"lab\"\
+        , area=\"heap\"})\n  )[10m:30s]\n) > 0.85\n"
+      for: 2m
+      labels:
+        severity: warning
+      annotations:
+        summary: '{{ $labels.pod }} heap stays above 85% even after GC'
+        description: The collector can no longer reclaim meaningful space. Check the GC pause panel -
+          rising pause time alongside this is the signature of a heap that is genuinely too small (or
+          a leak).
+    - alert: JVMThreadCountGrowing
+      expr: 'jvm_threads_live_threads{namespace="lab"} > 120
+
+        and
+
+        deriv(jvm_threads_live_threads{namespace="lab"}[1h]) > 0
+
+        '
+      for: 3m
+      labels:
+        severity: warning
+      annotations:
+        summary: '{{ $labels.pod }} live thread count is high and still climbing ({{ $value }})'
+        description: 'Likely a thread leak. Ends in OutOfMemoryError: unable to create new native thread.'
+    - alert: TomcatThreadPoolSaturated
+      expr: 'tomcat_threads_busy_threads{namespace="lab"}
+
+        / clamp_min(tomcat_threads_config_max_threads{namespace="lab"}, 1) > 0.85
+
+        '
+      for: 2m
+      labels:
+        severity: warning
+      annotations:
+        summary: '{{ $labels.pod }} Tomcat worker threads >85% busy'
+        description: Out of request-handling capacity. Scale out before raising max-threads.
+  - name: metrics-lab.dbpool
+    rules:
+    - alert: DbPoolNearExhaustion
+      expr: 'hikaricp_connections_active{namespace="lab"}
+
+        / clamp_min(hikaricp_connections_max{namespace="lab"}, 1) > 0.90
+
+        '
+      for: 2m
+      labels:
+        severity: warning
+      annotations:
+        summary: Pool {{ $labels.pool }} on {{ $labels.pod }} is >90% utilised
+        description: 'Check the pending-threads panel: pending>0 means requests are queuing for a connection.'
+    - alert: DbPoolThreadsWaiting
+      expr: hikaricp_connections_pending{namespace="lab"} > 0
+      for: 1m
+      labels:
+        severity: warning
+      annotations:
+        summary: '{{ $value }} threads waiting for a database connection on {{ $labels.pod }}'
+    - alert: DbPoolConnectionTimeouts
+      expr: increase(hikaricp_connections_timeout_total{namespace="lab"}[10m]) > 0
+      for: 0m
+      labels:
+        severity: critical
+      annotations:
+        summary: Connection acquisition timed out on {{ $labels.pod }}
+        description: Every increment is a user-visible failure. Raise maximum-pool-size only after confirming
+          SQL Server worker-thread headroom (sys.dm_os_sys_info.max_workers_count); otherwise look for
+          slow queries or a connection leak.
+    - alert: DbPoolSlowAcquire
+      expr: 'hikaricp_connections_acquire_seconds_max{namespace="lab"} > 1
+
+        '
+      for: 2m
+      labels:
+        severity: warning
+      annotations:
+        summary: Getting a database connection is taking >1s on {{ $labels.pod }}
+    - alert: DbPoolNoConnections
+      expr: '(hikaricp_connections{namespace="lab"} == 0)
+
+        and (hikaricp_connections_pending{namespace="lab"} > 0)
+
+        '
+      for: 2m
+      labels:
+        severity: critical
+      annotations:
+        summary: Pool {{ $labels.pool }} has zero connections while threads are waiting - the database
+          may be unreachable

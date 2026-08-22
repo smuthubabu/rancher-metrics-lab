@@ -1,0 +1,28 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: metrics-lab
+  namespace: lab
+  labels:
+    app: metrics-lab
+    # kube-prometheus-stack's default serviceMonitorSelector matches on the
+    # release label. Rancher's chart usually scrapes all namespaces regardless,
+    # but the label is harmless either way - keep it.
+    release: kps
+spec:
+  jobLabel: app
+  selector:
+    matchLabels:
+      app: metrics-lab
+  namespaceSelector:
+    matchNames: [lab]
+  endpoints:
+    - port: http-metrics
+      path: /actuator/prometheus
+      interval: 15s          # faster than production, so the lab feels live
+      scrapeTimeout: 10s
+      relabelings:
+        - sourceLabels: [__meta_kubernetes_pod_name]
+          targetLabel: pod
+        - sourceLabels: [__meta_kubernetes_namespace]
+          targetLabel: namespace

@@ -1,0 +1,62 @@
+# kube-prometheus-stack values tuned for a laptop.
+# The production equivalents for rancher-monitoring are in
+# bundle/01-implementation-guide.md - the shape is the same, the chart differs.
+
+prometheus:
+  prometheusSpec:
+    retention: 6h                # a laptop lab does not need 15 days
+    scrapeInterval: 15s
+    evaluationInterval: 15s
+    # Pick up ServiceMonitors/Rules in every namespace regardless of labels,
+    # which is what Rancher's chart does by default. Removes a whole class of
+    # "why isn't my target showing up" confusion in the lab.
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    serviceMonitorNamespaceSelector: {}
+    ruleNamespaceSelector: {}
+    resources:
+      requests: { cpu: "200m", memory: "512Mi" }
+      limits:   { cpu: "1",    memory: "1536Mi" }
+
+alertmanager:
+  alertmanagerSpec:
+    resources:
+      requests: { cpu: "20m", memory: "64Mi" }
+      limits:   { cpu: "100m", memory: "128Mi" }
+
+grafana:
+  adminPassword: admin
+  defaultDashboardsEnabled: true
+  resources:
+    requests: { cpu: "50m", memory: "128Mi" }
+    limits:   { cpu: "300m", memory: "256Mi" }
+  sidecar:
+    dashboards:
+      enabled: true
+      # Any ConfigMap with this label is imported automatically - that is how
+      # our dashboard gets in without clicking through the UI.
+      label: grafana_dashboard
+      searchNamespace: ALL
+
+kubeStateMetrics:
+  enabled: true
+nodeExporter:
+  enabled: true
+
+prometheus-node-exporter:
+  resources:
+    requests: { cpu: "20m", memory: "32Mi" }
+    limits:   { cpu: "100m", memory: "64Mi" }
+
+# k3s runs control-plane components in a single process and does not expose
+# these as separate scrape targets. Leaving them enabled produces permanently
+# DOWN targets that look alarming and mean nothing.
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeProxy:
+  enabled: false
+kubeEtcd:
+  enabled: false

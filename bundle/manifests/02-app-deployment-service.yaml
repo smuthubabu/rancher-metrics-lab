@@ -1,0 +1,144 @@
+# ---------------------------------------------------------------------------
+# Spring Boot app on Rancher K8s, instrumented for CPU/RAM/disk + JVM + SQL Server pool
+# Replace every <placeholder>. Apply with: kubectl apply -f 02-app-deployment-service.yaml
+# ---------------------------------------------------------------------------
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: <your-app>
+  namespace: <your-namespace>
+  labels:
+    app: <your-app>
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: <your-app>
+  template:
+    metadata:
+      labels:
+        app: <your-app>
+    spec:
+      containers:
+        - name: app
+          image: <your-registry>/<your-app>:<tag>
+
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: http-metrics          # actuator on its own port, never behind public ingress
+              containerPort: 8081
+
+          env:
+            # Heap sized against the container memory limit, leaving room for
+            # metaspace + thread stacks + direct buffers. See guide Step 2.
+            - name: JAVA_TOOL_OPTIONS
+              value: >-
+                -XX:MaxRAMPercentage=70
+                -XX:InitialRAMPercentage=50
+                -XX:+UseG1GC
+                -XX:+HeapDumpOnOutOfMemoryError
+                -XX:HeapDumpPath=/tmp
+                -Djava.security.egd=file:/dev/./urandom
+            - name: MANAGEMENT_SERVER_PORT
+              value: "8081"
+            - name: SPRING_APPLICATION_NAME
+              value: <your-app>
+            - name: DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: sqlserver-credentials
+                  key: username
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: sqlserver-credentials
+                  key: password
+
+          # Requests/limits are what make the CPU% and MEM% panels meaningful.
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "1Gi"
+              ephemeral-storage: "1Gi"
+            limits:
+              cpu: "2"
+              memory: "2Gi"
+              ephemeral-storage: "4Gi"
+
+          startupProbe:                    # gives a slow JVM time to boot without flapping
+            httpGet:
+              path: /actuator/health/liveness
+              port: http-metrics
+            failureThreshold: 30
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: http-metrics
+            periodSeconds: 10
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: http-metrics
+            periodSeconds: 10
+            failureThreshold: 3
+
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 1Gi
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: <your-app>
+  namespace: <your-namespace>
+  labels:
+    app: <your-app>                 # the ServiceMonitor selector matches THESE labels
+spec:
+  type: ClusterIP
+  selector:
+    app: <your-app>
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+    - name: http-metrics            # name must equal ServiceMonitor .spec.endpoints[].port
+      port: 8081
+      targetPort: http-metrics
+
+---
+# Optional but recommended: allow only Prometheus to reach the actuator port.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: <your-app>-allow-metrics-scrape
+  namespace: <your-namespace>
+spec:
+  podSelector:
+    matchLabels:
+      app: <your-app>
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: cattle-monitoring-system
+      ports:
+        - protocol: TCP
+          port: 8081

@@ -1,0 +1,64 @@
+spring:
+  application:
+    name: metrics-lab
+
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://postgres:5432/labdb}
+    username: ${DB_USER:lab}
+    password: ${DB_PASSWORD:lab}
+    hikari:
+      # This name becomes the `pool` label on every hikaricp_* metric.
+      # In the target environment set it to something like sqlserver-pool.
+      pool-name: ${POOL_NAME:lab-pool}
+      register-mbeans: true
+      # Deliberately small so /api/slow can exhaust it with a handful of requests.
+      maximum-pool-size: ${POOL_MAX:10}
+      minimum-idle: 2
+      connection-timeout: 10000
+      validation-timeout: 5000
+      max-lifetime: 1800000
+      # Postgres/SQL Server both accept plain SELECT 1.
+      # DB2 needs: SELECT 1 FROM SYSIBM.SYSDUMMY1
+      connection-test-query: SELECT 1
+      # Uncomment to have Hikari log stack traces for connections held too long:
+      # leak-detection-threshold: 30000
+
+  sql:
+    init:
+      mode: always
+
+management:
+  server:
+    port: 8081
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: always
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+  prometheus:
+    metrics:
+      export:
+        enabled: true
+
+server:
+  port: 8080
+  tomcat:
+    # REQUIRED for tomcat_threads_* metrics - off by default.
+    mbeanregistry:
+      enabled: true
+    threads:
+      max: 40        # small, so the pool incident visibly saturates it
+
+logging:
+  level:
+    com.zaxxer.hikari: INFO

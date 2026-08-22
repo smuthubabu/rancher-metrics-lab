@@ -1,0 +1,81 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: metrics-lab
+  namespace: lab
+  labels:
+    app: metrics-lab
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: metrics-lab
+  template:
+    metadata:
+      labels:
+        app: metrics-lab
+    spec:
+      containers:
+        - name: app
+          image: metrics-lab:1.0.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: http-metrics
+              containerPort: 8081
+          env:
+            - name: DB_URL
+              value: jdbc:postgresql://postgres:5432/labdb
+            - name: DB_USER
+              valueFrom:
+                secretKeyRef: { name: db-credentials, key: username }
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: db-credentials, key: password }
+            - name: POOL_NAME
+              value: lab-pool
+            - name: POOL_MAX
+              value: "10"
+
+          # Small on purpose: /api/allocate and /api/burn can reach these
+          # limits in seconds, so you can watch the panels react.
+          resources:
+            requests:
+              cpu: "200m"
+              memory: "512Mi"
+            limits:
+              cpu: "1"
+              memory: "768Mi"
+
+          startupProbe:
+            httpGet: { path: /actuator/health/liveness, port: http-metrics }
+            failureThreshold: 40
+            periodSeconds: 3
+          livenessProbe:
+            httpGet: { path: /actuator/health/liveness, port: http-metrics }
+            periodSeconds: 10
+            failureThreshold: 6
+          readinessProbe:
+            httpGet: { path: /actuator/health/readiness, port: http-metrics }
+            periodSeconds: 10
+            failureThreshold: 6
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: metrics-lab
+  namespace: lab
+  labels:
+    app: metrics-lab            # the ServiceMonitor selector matches THESE
+spec:
+  type: ClusterIP
+  selector:
+    app: metrics-lab
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+    - name: http-metrics        # name must equal the ServiceMonitor endpoint port
+      port: 8081
+      targetPort: http-metrics
